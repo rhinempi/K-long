@@ -140,10 +140,24 @@ instead. Use `--no-local` to disable both methods. `--continue` retains the save
 first-round setting unless you explicitly pass the off flag; in that case it
 rebuilds affected flanking graphs and reuses earlier checkpoints when possible.
 
-For compatibility, `--k-list`, `--k-min/--k-max/--k-step`, and presets retain their
+Use `--presets 1`, `--presets 2`, or `--presets 3` (`--preset` is an alias)
+to select a k-mer schedule without changing other settings:
+
+| Preset | Dataset | Reduction | Extension | Flanking |
+| --- | --- | --- | --- | --- |
+| 1 | Normal | 51 | 21,31,41 | 61,81,101,121,141 |
+| 2 | Large or complex | 61 | 21,31,41 | 81,101,121,141 |
+| 3 | Reads shorter than 100 nt | 51 | 21,31,41 | 61,75,95 |
+
+Phase-specific lists override the corresponding preset lists in either CLI
+order. Numbered presets cannot be combined with legacy shared-list flags.
+Preset 3 is selected explicitly; it does not detect or trim short reads.
+
+For compatibility, `--k-list`, `--k-min/--k-max/--k-step`, and the named
+presets `meta-sensitive` and `meta-large` retain their
 shared-list behavior: reduction uses entries <=60 and flanking uses the full list.
 A phase-specific list overrides that phase regardless of CLI option order. When
-choosing a custom schedule or an explicit flanking anchor mode, include
+choosing a custom schedule without a numbered preset or an explicit flanking anchor mode, include
 `--extension-k-list` to run a separate extension phase; omitting it skips extension.
 Explicit phase lists and the new defaults are not shortened based on read length.
 All three lists are saved in `options.json`; continuation restores lists not

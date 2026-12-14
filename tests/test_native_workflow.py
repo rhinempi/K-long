@@ -529,6 +529,37 @@ class NativeWorkflowTest(unittest.TestCase):
         self.assertEqual(json.loads(options_path.read_text())['merge_dedup'], 'bloom')
         self.assertEqual(final.read_bytes(), before)
 
+    def test_numbered_assembly_presets(self):
+        schedules = {
+            '1': ([51], [61, 81, 101, 121, 141]),
+            '2': ([61], [81, 101, 121, 141]),
+            '3': ([51], [61, 75, 95]),
+        }
+        for preset, (reduction, flanking) in schedules.items():
+            with self.subTest(preset=preset):
+                output = self.assemble(f'numbered preset {preset}', k_list=None, extra=['--presets', preset])
+                options = json.loads((output / 'options.json').read_text())
+                self.assertEqual(options['presets'], preset)
+                self.assertEqual(options['reduction_k_list'], reduction)
+                self.assertEqual(options['extension_k_list'], [21, 31, 41])
+                self.assertEqual(options['flanking_k_list'], flanking)
+                self.assertEqual(options['min_count'], 2)
+                self.assertFalse(options['auto_k'])
+                self.assertTrue((output / f'intermediate_contigs/flanking/k{flanking[-1]}.contigs.fa').exists())
+
+    def test_numbered_preset_phase_overrides_on_continue(self):
+        output = self.assemble('override numbered preset', k_list=None, extra=['--preset', '2'])
+        self.invoke(['--continue', '-o', output, '--extension-k-list', '21,31',
+                     '--presets', '3', '--flanking-k-list', '63,83'])
+        options = json.loads((output / 'options.json').read_text())
+        self.assertEqual(options['reduction_k_list'], [51])
+        self.assertEqual(options['extension_k_list'], [21, 31])
+        self.assertEqual(options['flanking_k_list'], [63, 83])
+        self.assertTrue((output / 'intermediate_contigs/flanking/k83.contigs.fa').exists())
+        result = self.invoke(['--presets', '1', '--k-list', '21,31'], check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Numbered presets cannot be combined', result.stderr)
+
     def test_default_phase_k_lists_and_resume(self):
         output = self.assemble('default phase lists', k_list=None)
         options = json.loads((output / 'options.json').read_text())

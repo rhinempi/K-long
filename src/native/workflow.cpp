@@ -170,7 +170,8 @@ Assembly:
   --prune-level N --prune-depth X  [2,2]
   --disconnect-ratio X --low-local-ratio X  [0.1,0.2]
   --max-tip-len N --cleaning-rounds N --debug-assembly
-  --presets meta-sensitive|meta-large
+  --presets 1|2|3              K-mer schedule: 1 normal, 2 large/complex, 3 reads <100 nt
+  --presets meta-sensitive|meta-large  Legacy named presets (--preset is an alias)
 
 Resources and output:
   -t, --num-cpu-threads N      [available logical CPUs]
@@ -195,7 +196,7 @@ Options parse(int argc, char **argv, Options opt = {}, bool warn_deprecated = tr
   if (argc == 1) throw Error(help);
   Args pe1, pe2, pe12, se;
   bool preset_requested = false, shared_list_requested = false, min_count_requested = false;
-  bool reduction_list_requested = false, flanking_list_requested = false;
+  bool reduction_list_requested = false, extension_list_requested = false, flanking_list_requested = false;
   for (int i = 1; i < argc; ++i) {
     std::string key = argv[i], attached;
     if (key.compare(0, 2, "--") == 0) {
@@ -217,7 +218,7 @@ Options parse(int argc, char **argv, Options opt = {}, bool warn_deprecated = tr
     else if (key == "-o" || key == "--out-dir") opt.out_dir = absolute(value());
     else if (key == "--tmp-dir") opt.temp_dir = absolute(value());
     else if (key == "--out-prefix") opt.out_prefix = value();
-    else if (key == "--presets") { opt.presets = value(); preset_requested = true; }
+    else if (key == "--presets" || key == "--preset") { opt.presets = value(); preset_requested = true; }
     else if (key == "--merge-index") {
       opt.merge_index = value();
       if (opt.merge_index != "fm" && opt.merge_index != "hash") throw Error("--merge-index must be fm or hash");
@@ -246,6 +247,7 @@ Options parse(int argc, char **argv, Options opt = {}, bool warn_deprecated = tr
                    key == "--extension-k-list" ? opt.extension_k_list : opt.flanking_k_list;
       if (key == "--reduction-k-list") opt.reduction_k_list_set = reduction_list_requested = true;
       else if (key == "--flanking-k-list") opt.flanking_k_list_set = flanking_list_requested = true;
+      else extension_list_requested = true;
       list.clear(); for (const auto &k : split(value())) list.push_back(integer(k));
       if (list.empty()) throw Error(key + " cannot be empty");
       opt.auto_k = false;
@@ -338,7 +340,19 @@ Options parse(int argc, char **argv, Options opt = {}, bool warn_deprecated = tr
     if (!reduction_list_requested) opt.reduction_k_list.clear();
     if (!flanking_list_requested) opt.flanking_k_list.clear();
   }
-  if (preset_requested) {
+  if (preset_requested && (opt.presets == "1" || opt.presets == "2" || opt.presets == "3")) {
+    if (shared_list_requested)
+      throw Error("Numbered presets cannot be combined with --k-list or --k-min/--k-max/--k-step; use phase-specific overrides");
+    opt.legacy_k_list = opt.set_list_by_min_max_step = opt.auto_k = false;
+    opt.reduction_k_list_set = opt.flanking_k_list_set = true;
+    if (!reduction_list_requested) opt.reduction_k_list = {opt.presets == "2" ? 61 : 51};
+    if (!extension_list_requested) opt.extension_k_list = {21, 31, 41};
+    if (!flanking_list_requested) {
+      if (opt.presets == "1") opt.flanking_k_list = {61, 81, 101, 121, 141};
+      else if (opt.presets == "2") opt.flanking_k_list = {81, 101, 121, 141};
+      else opt.flanking_k_list = {61, 75, 95};
+    }
+  } else if (preset_requested) {
     if (opt.presets != "meta-sensitive" && opt.presets != "meta-large")
       throw Error("Unknown preset: " + opt.presets);
     if (!min_count_requested) opt.min_count = 1;
